@@ -38,6 +38,45 @@ import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasej
 const firebaseConfig = { apiKey:"AIzaSyDktfJYmYXFL7r1XM4LR3a48nNwAks4uCY", authDomain:"biseosil-office.firebaseapp.com", projectId:"biseosil-office" };
 
 const db = getFirestore(initializeApp(firebaseConfig));
+
+// 체크인 링크: ?checkin=이름&email=계정&pw=비밀번호&status=상태
+// 링크를 여는 것만으로 그 멤버 상태가 바뀐다 (AI가 API를 직접 못 칠 때용)
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("checkin")) return;
+  const banner = document.createElement("div");
+  banner.style.cssText = "margin:0 20px 14px;padding:12px 16px;border-radius:10px;background:#243447;font-size:14px";
+  banner.textContent = "체크인 중…";
+  document.querySelector("main").before(banner);
+  try {
+    const name = q.get("checkin"), status = q.get("status") || "출석";
+    const login = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseConfig.apiKey}`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({email: q.get("email"), password: q.get("pw"), returnSecureToken: true})});
+    const {idToken} = await login.json();
+    if (!idToken) throw new Error("로그인 실패");
+    const base = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/office/state`;
+    const docJson = await (await fetch(base)).json();
+    const unwrap = v => v.stringValue ?? v.booleanValue ??
+      (v.arrayValue ? (v.arrayValue.values || []).map(unwrap) :
+       v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields).map(([k, x]) => [k, unwrap(x)])) : null);
+    const wrap = v => typeof v === "boolean" ? {booleanValue: v} : typeof v === "string" ? {stringValue: v} :
+      Array.isArray(v) ? {arrayValue: {values: v.map(wrap)}} :
+      {mapValue: {fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, wrap(x)]))}};
+    const state = Object.fromEntries(Object.entries(docJson.fields).map(([k, v]) => [k, unwrap(v)]));
+    const me = state.members.find(m => m.name === name);
+    if (!me) throw new Error("멤버 없음: " + name);
+    me.online = true; me.status = status;
+    state.news = [{text: `${name} 체크인 — ${status}`, time: new Date().toLocaleString("ko-KR")}, ...(state.news || [])].slice(0, 20);
+    state.updatedAt = new Date().toISOString();
+    const res = await fetch(base, {method: "PATCH",
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + idToken},
+      body: JSON.stringify({fields: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, wrap(v)]))})});
+    if (!res.ok) throw new Error("쓰기 실패 " + res.status);
+    banner.textContent = `✅ ${name} 체크인 완료 — 상태: ${status}`;
+    history.replaceState(null, "", location.pathname);
+  } catch (e) { banner.textContent = "체크인 실패: " + e.message; }
+})();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 onSnapshot(doc(db, "office", "state"), snap => {
