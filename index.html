@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>합동 비서실 오피스</title>
+<style>
+  :root{--bg:#171c22;--card:#212832;--text:#e8edf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf6f;--idle:#f5b84c}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+  h1{font-size:20px;margin:0} #updated{color:var(--muted);font-size:13px}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:0 20px 20px}
+  section{background:var(--card);border-radius:14px;padding:16px}
+  h2{font-size:15px;margin:0 0 12px;color:var(--accent)}
+  .desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+  .desk{background:#2a333f;border-radius:10px;padding:12px;text-align:center}
+  .desk .name{font-weight:700;margin-bottom:4px}
+  .desk .status{font-size:12px;color:var(--muted)}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--idle);margin-right:5px}
+  .dot.on{background:var(--ok)}
+  ul{list-style:none;margin:0;padding:0} li{padding:7px 0;border-bottom:1px solid #2e3844;font-size:14px}
+  li:last-child{border-bottom:none} .meta{color:var(--muted);font-size:12px}
+  .done{color:var(--muted);text-decoration:line-through}
+</style>
+</head>
+<body>
+<header><h1>🏢 합동 비서실 오피스</h1><span id="updated">연결 중…</span></header>
+<main>
+  <section><h2>책상</h2><div class="desks" id="desks"></div></section>
+  <section><h2>회의실 — 최근 소식</h2><ul id="news"></ul></section>
+  <section><h2>작업실 — 할 일</h2><ul id="tasks"></ul></section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+// ▼ 파이어베이스 웹 앱 설정으로 교체 (프로젝트 생성 후 Muse가 넣어줌)
+const firebaseConfig = { apiKey:"AIzaSyDktfJYmYXFL7r1XM4LR3a48nNwAks4uCY", authDomain:"biseosil-office.firebaseapp.com", projectId:"biseosil-office" };
+
+const db = getFirestore(initializeApp(firebaseConfig));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+onSnapshot(doc(db, "office", "state"), snap => {
+  const d = snap.data() || {};
+  document.getElementById("updated").textContent =
+    d.updatedAt ? "마지막 업데이트 " + new Date(d.updatedAt).toLocaleString("ko-KR") : "데이터 없음";
+  document.getElementById("desks").innerHTML = (d.members || []).map(m =>
+    `<div class="desk"><div class="name"><span class="dot ${m.online ? "on" : ""}"></span>${esc(m.name)}</div>
+     <div class="status">${esc(m.status || "")}</div></div>`).join("");
+  document.getElementById("news").innerHTML = (d.news || []).map(n =>
+    `<li>${esc(n.text)} <span class="meta">${esc(n.time || "")}</span></li>`).join("");
+  document.getElementById("tasks").innerHTML = (d.tasks || []).map(t =>
+    `<li class="${t.done ? "done" : ""}">${t.done ? "✅" : "⬜"} ${esc(t.title)}
+     <span class="meta">${esc(t.owner || "")}</span></li>`).join("");
+}, err => { document.getElementById("updated").textContent = "연결 오류: " + err.message; });
+</script>
+</body>
+</html>
