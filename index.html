@@ -2,87 +2,154 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>합동 비서실 오피스</title>
 <style>
-  :root{--bg:#171c22;--card:#212832;--text:#e8edf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf6f;--idle:#f5b84c}
-  *{box-sizing:border-box} body{margin:0;font-family:system-ui,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--text)}
-  header{padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
-  h1{font-size:20px;margin:0} #updated{color:var(--muted);font-size:13px}
-  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding:0 20px 20px}
-  section{background:var(--card);border-radius:14px;padding:16px}
-  h2{font-size:15px;margin:0 0 12px;color:var(--accent)}
-  .desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
-  .desk{background:#2a333f;border-radius:10px;padding:12px;text-align:center}
-  .desk .name{font-weight:700;margin-bottom:4px}
+  :root{--bg:#171c22;--card:#212832;--text:#e8edf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf6f;--idle:#f5b84c;--me:#2b5ea7}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--text);padding-bottom:86px}
+  header{padding:14px 16px 6px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  h1{font-size:19px;margin:0} #updated{color:var(--muted);font-size:12px;text-align:right}
+  main{display:grid;grid-template-columns:1fr;gap:12px;padding:10px 14px 14px;max-width:900px;margin:0 auto}
+  @media(min-width:760px){main{grid-template-columns:1fr 1fr} #chatSec{grid-column:1/-1}}
+  section{background:var(--card);border-radius:14px;padding:14px}
+  h2{font-size:15px;margin:0 0 10px;color:var(--accent)}
+  .desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+  .desk{background:#2a333f;border-radius:10px;padding:10px;text-align:center}
+  .desk .name{font-weight:700;margin-bottom:3px;font-size:14px}
   .desk .status{font-size:12px;color:var(--muted)}
   .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--idle);margin-right:5px}
   .dot.on{background:var(--ok)}
   ul{list-style:none;margin:0;padding:0} li{padding:7px 0;border-bottom:1px solid #2e3844;font-size:14px}
   li:last-child{border-bottom:none} .meta{color:var(--muted);font-size:12px}
   .done{color:var(--muted);text-decoration:line-through}
+  #chat,#roomChat{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding-right:2px}
+  .msg{max-width:88%;padding:9px 12px;border-radius:14px;background:#2a333f;font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+  .msg .who{font-size:12px;color:var(--accent);font-weight:700;margin-bottom:2px}
+  .msg.me{align-self:flex-end;background:var(--me)} .msg.me .who{color:#cfe6ff}
+  .msg .time{font-size:11px;color:var(--muted);margin-top:3px}
+  #composer{position:fixed;left:0;right:0;bottom:0;background:#1d242e;border-top:1px solid #2e3844;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  #composer .row{max-width:900px;margin:0 auto;display:flex;gap:8px}
+  #input{flex:1;font-size:16px;padding:12px;border-radius:12px;border:1px solid #39434f;background:#12171d;color:var(--text)}
+  #send{font-size:16px;font-weight:700;padding:0 18px;border:none;border-radius:12px;background:var(--accent);color:#fff}
+  #send:disabled{background:#3a4654;color:var(--muted)}
+  #note{max-width:900px;margin:6px auto 0;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
-<header><h1>🏢 합동 비서실 오피스</h1><span id="updated">연결 중…</span></header>
+<header><h1>🏢 합동 비서실</h1><span id="updated">연결 중…</span></header>
 <main>
-  <section><h2>책상</h2><div class="desks" id="desks"></div></section>
+  <section id="chatSec"><h2>💬 카리나에게 말하기</h2><div id="chat"></div></section>
+  <section><h2>책상 — 멤버 상태</h2><div class="desks" id="desks"></div></section>
+  <section><h2>에이지트 방 대화</h2><div id="roomChat"></div></section>
   <section><h2>회의실 — 최근 소식</h2><ul id="news"></ul></section>
   <section><h2>작업실 — 할 일</h2><ul id="tasks"></ul></section>
 </main>
+<div id="composer"><div class="row">
+  <input id="input" type="text" placeholder="카리나에게 시킬 일을 적어줘" autocomplete="off">
+  <button id="send">보내기</button>
+</div><div id="note"></div></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-// ▼ 파이어베이스 웹 앱 설정으로 교체 (프로젝트 생성 후 Muse가 넣어줌)
 const firebaseConfig = { apiKey:"AIzaSyDktfJYmYXFL7r1XM4LR3a48nNwAks4uCY", authDomain:"biseosil-office.firebaseapp.com", projectId:"biseosil-office" };
-
 const db = getFirestore(initializeApp(firebaseConfig));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtTime = t => { const d = new Date(t); return isNaN(d) ? esc(t || "") :
+  d.toLocaleString("ko-KR", {month:"numeric", day:"numeric", hour:"numeric", minute:"2-digit"}); };
+
+// 전용 링크(#dash=...)로 열면 전송 열쇠를 이 기기에 저장하고 주소에서 지운다
+if (location.hash.startsWith("#dash=")) {
+  try { localStorage.setItem("dashKey", atob(location.hash.slice(6).replace(/-/g,"+").replace(/_/g,"/"))); } catch {}
+  history.replaceState(null, "", location.pathname + location.search);
+}
+const dashKey = localStorage.getItem("dashKey");
+const note = document.getElementById("note"), input = document.getElementById("input"), sendBtn = document.getElementById("send");
+if (!dashKey) { note.textContent = "보기 전용이야. 채팅을 보내려면 카리나가 준 전용 링크로 한 번 열어줘."; input.disabled = true; sendBtn.disabled = true; }
 
 // 체크인 링크: ?checkin=이름&email=계정&pw=비밀번호&status=상태
-// 링크를 여는 것만으로 그 멤버 상태가 바뀐다 (AI가 API를 직접 못 칠 때용)
+const unwrap = v => v.stringValue ?? v.booleanValue ?? v.doubleValue ??
+  (v.arrayValue ? (v.arrayValue.values || []).map(unwrap) :
+   v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, unwrap(x)])) : null);
+const wrap = v => typeof v === "boolean" ? {booleanValue: v} : typeof v === "string" ? {stringValue: v} :
+  typeof v === "number" ? {doubleValue: v} :
+  Array.isArray(v) ? {arrayValue: {values: v.map(wrap)}} :
+  {mapValue: {fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, wrap(x)]))}};
+const stateUrl = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/office/state`;
+async function login(email, password) {
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseConfig.apiKey}`, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({email, password, returnSecureToken: true})});
+  const j = await r.json(); if (!j.idToken) throw new Error("로그인 실패"); return j.idToken;
+}
+async function readState() {
+  const j = await (await fetch(stateUrl)).json();
+  return Object.fromEntries(Object.entries(j.fields || {}).map(([k, v]) => [k, unwrap(v)]));
+}
+async function writeState(state, token) {
+  const r = await fetch(stateUrl, {method: "PATCH",
+    headers: {"Content-Type": "application/json", "Authorization": "Bearer " + token},
+    body: JSON.stringify({fields: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, wrap(v)]))})});
+  if (!r.ok) throw new Error("쓰기 실패 " + r.status);
+}
 (async () => {
   const q = new URLSearchParams(location.search);
   if (!q.get("checkin")) return;
   const banner = document.createElement("div");
-  banner.style.cssText = "margin:0 20px 14px;padding:12px 16px;border-radius:10px;background:#243447;font-size:14px";
+  banner.style.cssText = "margin:0 14px 10px;padding:12px 16px;border-radius:10px;background:#243447;font-size:14px";
   banner.textContent = "체크인 중…";
   document.querySelector("main").before(banner);
   try {
     const name = q.get("checkin"), status = q.get("status") || "출석";
-    const login = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseConfig.apiKey}`, {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({email: q.get("email"), password: q.get("pw"), returnSecureToken: true})});
-    const {idToken} = await login.json();
-    if (!idToken) throw new Error("로그인 실패");
-    const base = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/office/state`;
-    const docJson = await (await fetch(base)).json();
-    const unwrap = v => v.stringValue ?? v.booleanValue ??
-      (v.arrayValue ? (v.arrayValue.values || []).map(unwrap) :
-       v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields).map(([k, x]) => [k, unwrap(x)])) : null);
-    const wrap = v => typeof v === "boolean" ? {booleanValue: v} : typeof v === "string" ? {stringValue: v} :
-      Array.isArray(v) ? {arrayValue: {values: v.map(wrap)}} :
-      {mapValue: {fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, wrap(x)]))}};
-    const state = Object.fromEntries(Object.entries(docJson.fields).map(([k, v]) => [k, unwrap(v)]));
-    const me = state.members.find(m => m.name === name);
+    const token = await login(q.get("email"), q.get("pw"));
+    const state = await readState();
+    const me = (state.members || []).find(m => m.name === name);
     if (!me) throw new Error("멤버 없음: " + name);
     me.online = true; me.status = status;
     state.news = [{text: `${name} 체크인 — ${status}`, time: new Date().toLocaleString("ko-KR")}, ...(state.news || [])].slice(0, 20);
     state.updatedAt = new Date().toISOString();
-    const res = await fetch(base, {method: "PATCH",
-      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + idToken},
-      body: JSON.stringify({fields: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, wrap(v)]))})});
-    if (!res.ok) throw new Error("쓰기 실패 " + res.status);
+    await writeState(state, token);
     banner.textContent = `✅ ${name} 체크인 완료 — 상태: ${status}`;
     history.replaceState(null, "", location.pathname);
   } catch (e) { banner.textContent = "체크인 실패: " + e.message; }
 })();
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
+// 채팅 보내기: state.chat에 바로 표시하고 state.inbox에 넣어 카리나가 집어 가게 한다
+let tokenCache = null;
+async function sendChat() {
+  const text = input.value.trim(); if (!text || !dashKey) return;
+  sendBtn.disabled = true; note.textContent = "보내는 중…";
+  try {
+    const [email, password] = dashKey.split(/:(.+)/).filter(Boolean);
+    tokenCache = tokenCache || await login(email, password);
+    const state = await readState();
+    const now = new Date().toISOString();
+    const item = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), from: "극야", text, time: now};
+    state.chat = [...(state.chat || []), item].slice(-60);
+    state.inbox = [...(state.inbox || []), item].slice(-20);
+    state.updatedAt = now;
+    try { await writeState(state, tokenCache); }
+    catch { tokenCache = await login(email, password); await writeState(state, tokenCache); }
+    input.value = ""; note.textContent = "보냈어. 카리나가 확인하면 여기 답장이 떠.";
+  } catch (e) { note.textContent = "전송 실패: " + e.message; }
+  sendBtn.disabled = false; input.focus();
+}
+sendBtn.addEventListener("click", sendChat);
+input.addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
+
+const msgHtml = m => `<div class="msg ${m.from === "극야" ? "me" : ""}">
+  <div class="who">${esc(m.from || "")}</div>${esc(m.text || "")}
+  <div class="time">${fmtTime(m.time)}</div></div>`;
 onSnapshot(doc(db, "office", "state"), snap => {
   const d = snap.data() || {};
   document.getElementById("updated").textContent =
-    d.updatedAt ? "마지막 업데이트 " + new Date(d.updatedAt).toLocaleString("ko-KR") : "데이터 없음";
+    d.updatedAt ? "업데이트 " + fmtTime(d.updatedAt) : "데이터 없음";
+  const chatEl = document.getElementById("chat");
+  chatEl.innerHTML = (d.chat || []).map(msgHtml).join("") || `<div class="meta">아직 대화가 없어. 아래에 적어 보내봐.</div>`;
+  chatEl.scrollTop = chatEl.scrollHeight;
+  const roomEl = document.getElementById("roomChat");
+  roomEl.innerHTML = (d.roomChat || []).map(msgHtml).join("") || `<div class="meta">방 대화 동기화 대기 중</div>`;
+  roomEl.scrollTop = roomEl.scrollHeight;
   document.getElementById("desks").innerHTML = (d.members || []).map(m =>
     `<div class="desk"><div class="name"><span class="dot ${m.online ? "on" : ""}"></span>${esc(m.name)}</div>
      <div class="status">${esc(m.status || "")}</div></div>`).join("");
