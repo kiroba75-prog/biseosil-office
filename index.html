@@ -131,7 +131,20 @@ if (location.hash.startsWith("#dash=")) {
 }
 const dashKey = localStorage.getItem("dashKey");
 const note = document.getElementById("note"), input = document.getElementById("input"), sendBtn = document.getElementById("send");
-if (!dashKey) { note.textContent = "보기 전용이야. 채팅을 보내려면 카리나가 준 전용 링크로 한 번 열어줘."; input.disabled = true; sendBtn.disabled = true; }
+if (!dashKey) {
+  input.disabled = true; sendBtn.disabled = true;
+  note.innerHTML = "보기 전용이야. <button id='keyBtn' style='background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:4px 10px;font-size:13px'>전용 링크 붙여넣기</button>";
+  document.getElementById("keyBtn").onclick = () => {
+    const v = prompt("카리나가 준 전용 링크 전체를 붙여넣어줘");
+    if (!v) return;
+    const m = v.match(/#dash=([A-Za-z0-9_-]+)/);
+    try {
+      const raw = m ? atob(m[1].replace(/-/g,"+").replace(/_/g,"/")) : v.trim();
+      if (!raw.includes(":")) throw 0;
+      localStorage.setItem("dashKey", raw); location.reload();
+    } catch { alert("링크가 올바르지 않아. 전용 링크 전체를 복사해서 붙여넣어줘."); }
+  };
+}
 
 const unwrap = v => v.stringValue ?? v.booleanValue ?? v.doubleValue ??
   (v.arrayValue ? (v.arrayValue.values || []).map(unwrap) :
